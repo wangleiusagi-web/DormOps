@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.ImportErrorMapper">
+
+    <resultMap id="ExcelImportErrorVOResultMap" type="com.dormops.project.entity.vo.ExcelImportErrorVO">
+        <id column="id" property="id"/>
+        <result column="excel_row_number" property="excelRowNumber"/>
+        <result column="error_code" property="errorCode"/>
+        <result column="field_name" property="fieldName"/>
+        <result column="error_message" property="errorMessage"/>
+    </resultMap>
+
+    <!-- 取込エラーを一括登録する -->
+    <insert id="insertBatch">
+        INSERT INTO import_error (import_batch_id, excel_row_number, error_code, field_name, error_message)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.importBatchId}, #{item.excelRowNumber}, #{item.errorCode}, #{item.fieldName}, #{item.errorMessage})
+        </foreach>
+    </insert>
+
+    <!-- バッチIDに紐づく取込エラー一覧を取得する -->
+    <select id="selectByBatchId" resultMap="ExcelImportErrorVOResultMap">
+        SELECT id, excel_row_number, error_code, field_name, error_message
+        FROM import_error
+        WHERE import_batch_id = #{importBatchId}
+          AND is_deleted = 0
+        ORDER BY excel_row_number ASC, id ASC
+    </select>
+
+    <!-- バッチIDに紐づく取込エラーの総件数を取得する -->
+    <select id="countByBatchId" resultType="long">
+        SELECT COUNT(*)
+        FROM import_error
+        WHERE import_batch_id = #{importBatchId}
+          AND is_deleted = 0
+    </select>
+
+    <!-- バッチIDに紐づく取込エラーを一括で論理削除する（再検証時に古いエラーを退避する） -->
+    <update id="deleteByBatchId">
+        UPDATE import_error
+        SET is_deleted = 1
+        WHERE import_batch_id = #{importBatchId}
+          AND is_deleted = 0
+    </update>
+
+</mapper>

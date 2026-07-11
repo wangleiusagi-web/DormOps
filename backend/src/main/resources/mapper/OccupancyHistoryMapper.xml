@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.OccupancyHistoryMapper">
+
+    <resultMap id="OccupancyHistoryResultMap" type="com.dormops.project.entity.OccupancyHistory">
+        <id column="id" property="id"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="room_id" property="roomId"/>
+        <result column="move_in_date" property="moveInDate"/>
+        <result column="move_out_date" property="moveOutDate"/>
+        <result column="move_out_reason" property="moveOutReason"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <resultMap id="OccupancyHistoryVOResultMap" type="com.dormops.project.entity.vo.OccupancyHistoryVO">
+        <id column="id" property="id"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="room_id" property="roomId"/>
+        <result column="room_name" property="roomName"/>
+        <result column="move_in_date" property="moveInDate"/>
+        <result column="move_out_date" property="moveOutDate"/>
+        <result column="move_out_reason" property="moveOutReason"/>
+    </resultMap>
+
+    <resultMap id="LongTermResidentVOResultMap" type="com.dormops.project.entity.vo.LongTermResidentVO">
+        <result column="employee_id" property="employeeId"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="first_dormitory_date" property="firstDormitoryDate"/>
+        <result column="occupied_days" property="occupiedDays"/>
+        <result column="current_dormitory_name" property="currentDormitoryName"/>
+        <result column="current_room_name" property="currentRoomName"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            oh.is_deleted = 0
+            <if test="query.employeeId != null">
+                AND oh.employee_id = #{query.employeeId}
+            </if>
+            <if test="query.dormitoryId != null">
+                AND oh.dormitory_id = #{query.dormitoryId}
+            </if>
+            <if test="query.status != null and query.status == 0">
+                AND oh.move_out_date IS NULL
+            </if>
+            <if test="query.status != null and query.status == 1">
+                AND oh.move_out_date IS NOT NULL
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する入居履歴の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM occupancy_history oh
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する入居履歴一覧をページングして取得する（社員名・寮名・部屋名を結合） -->
+    <select id="selectByCondition" resultMap="OccupancyHistoryVOResultMap">
+        SELECT oh.id, oh.employee_id, e.employee_name, oh.dormitory_id, d.dormitory_name,
+               oh.room_id, r.room_name, oh.move_in_date, oh.move_out_date, oh.move_out_reason
+        FROM occupancy_history oh
+                 INNER JOIN employee e ON oh.employee_id = e.id
+                 INNER JOIN dormitory d ON oh.dormitory_id = d.id
+                 INNER JOIN room r ON oh.room_id = r.id
+        <include refid="ConditionSql"/>
+        ORDER BY oh.id DESC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 入居履歴IDから1件取得する -->
+    <select id="selectById" resultMap="OccupancyHistoryResultMap">
+        SELECT id, employee_id, dormitory_id, room_id, move_in_date, move_out_date, move_out_reason,
+               created_at, updated_at, is_deleted
+        FROM occupancy_history
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 入居履歴IDから1件取得する（社員名・寮名・部屋名を結合、入居履歴詳細取得API用） -->
+    <select id="selectVOById" resultMap="OccupancyHistoryVOResultMap">
+        SELECT oh.id, oh.employee_id, e.employee_name, oh.dormitory_id, d.dormitory_name,
+               oh.room_id, r.room_name, oh.move_in_date, oh.move_out_date, oh.move_out_reason
+        FROM occupancy_history oh
+                 INNER JOIN employee e ON oh.employee_id = e.id
+                 INNER JOIN dormitory d ON oh.dormitory_id = d.id
+                 INNER JOIN room r ON oh.room_id = r.id
+        WHERE oh.id = #{id}
+          AND oh.is_deleted = 0
+    </select>
+
+    <!-- 同一社員について期間が重複する有効な入居履歴の件数を取得する -->
+    <select id="countOverlapByEmployee" resultType="long">
+        SELECT COUNT(*)
+        FROM occupancy_history
+        WHERE employee_id = #{employeeId}
+          AND is_deleted = 0
+          <if test="excludeId != null">
+              AND id != #{excludeId}
+          </if>
+          AND move_in_date &lt;= <choose>
+              <when test="moveOutDate != null">#{moveOutDate}</when>
+              <otherwise>'9999-12-31'</otherwise>
+          </choose>
+          AND (move_out_date IS NULL OR move_out_date &gt;= #{moveInDate})
+    </select>
+
+    <!-- 入居履歴を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.OccupancyHistory" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO occupancy_history (employee_id, dormitory_id, room_id, move_in_date, move_out_date, move_out_reason)
+        VALUES (#{employeeId}, #{dormitoryId}, #{roomId}, #{moveInDate}, #{moveOutDate}, #{moveOutReason})
+    </insert>
+
+    <!-- 退寮確定（退寮日・退寮理由の更新） -->
+    <update id="checkout">
+        UPDATE occupancy_history
+        SET move_out_date   = #{moveOutDate},
+            move_out_reason = #{moveOutReason}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 長期利用者一覧を取得する：日本社員かつ初回入寮日が設定済みで、通算利用日数が基準日数以上の社員 -->
+    <select id="selectLongTermResidents" resultMap="LongTermResidentVOResultMap">
+        SELECT e.id AS employee_id,
+               e.employee_name,
+               e.first_dormitory_date,
+               DATEDIFF(CURDATE(), e.first_dormitory_date) AS occupied_days,
+               d.dormitory_name AS current_dormitory_name,
+               r.room_name AS current_room_name
+        FROM employee e
+                 LEFT JOIN occupancy_history oh ON oh.employee_id = e.id
+                 AND oh.is_deleted = 0
+                 AND oh.move_in_date &lt;= CURDATE()
+                 AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= CURDATE())
+                 LEFT JOIN dormitory d ON oh.dormitory_id = d.id
+                 LEFT JOIN room r ON oh.room_id = r.id
+        WHERE e.is_deleted = 0
+          AND e.employee_type IN (1, 2)
+          <!-- 1=日本社員, 2=CDXT（日本国内の分社、長期利用判定の対象は日本国内雇用区分。
+               2026-06-25、06_課題一覧.md No.0051） -->
+          AND e.first_dormitory_date IS NOT NULL
+          AND DATEDIFF(CURDATE(), e.first_dormitory_date) &gt;= #{thresholdDays}
+        ORDER BY occupied_days DESC
+    </select>
+
+    <!-- 当月の応収寮費合計をライブ集計する：02-1.2の算定アルゴリズム（daily_base_rent×当月との重複在籍日数）を
+         確定済みrent_feeに依存せずその場でSUMする（2026-06-24、06_課題一覧.md No.0043で追加） -->
+    <select id="selectMonthlyReceivableAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(
+            r.daily_base_rent * (
+                DATEDIFF(
+                    LEAST(IFNULL(oh.move_out_date, LAST_DAY(CURDATE())), LAST_DAY(CURDATE())),
+                    GREATEST(oh.move_in_date, DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+                ) + 1
+            )
+        ), 0)
+        FROM occupancy_history oh
+                 INNER JOIN room r ON oh.room_id = r.id
+        WHERE oh.is_deleted = 0
+          AND oh.move_in_date &lt;= LAST_DAY(CURDATE())
+          AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+    </select>
+
+    <!-- 当月の応収寮費を入居者区分別にライブ集計する（S02ダッシュボード円グラフ用、2026-06-27追加）。
+         selectMonthlyReceivableAmountと同アルゴリズムをemployee_typeごとにGROUP BYしたもの。 -->
+    <select id="selectMonthlyReceivableBreakdown" resultType="com.dormops.project.entity.vo.MonthlyReceivableBreakdownVO">
+        SELECT e.employee_type AS employeeType,
+               COALESCE(SUM(
+                   r.daily_base_rent * (
+                       DATEDIFF(
+                           LEAST(IFNULL(oh.move_out_date, LAST_DAY(CURDATE())), LAST_DAY(CURDATE())),
+                           GREATEST(oh.move_in_date, DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+                       ) + 1
+                   )
+               ), 0) AS amount
+        FROM occupancy_history oh
+                 INNER JOIN employee e ON oh.employee_id = e.id AND e.is_deleted = 0
+                 INNER JOIN room r ON oh.room_id = r.id AND r.is_deleted = 0
+        WHERE oh.is_deleted = 0
+          AND oh.move_in_date &lt;= LAST_DAY(CURDATE())
+          AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+        GROUP BY e.employee_type
+        ORDER BY e.employee_type
+    </select>
+
+</mapper>

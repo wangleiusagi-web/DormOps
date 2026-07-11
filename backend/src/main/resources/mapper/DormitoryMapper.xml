@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.DormitoryMapper">
+
+    <resultMap id="DormitoryResultMap" type="com.dormops.project.entity.Dormitory">
+        <id column="id" property="id"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="address" property="address"/>
+        <result column="layout" property="layout"/>
+        <result column="dormitory_type" property="dormitoryType"/>
+        <result column="remark" property="remark"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <!-- 検索条件共通部分（寮名称の部分一致・寮種別の一致） -->
+    <sql id="ConditionSql">
+        <where>
+            is_deleted = 0
+            <if test="query.dormitoryName != null and query.dormitoryName != ''">
+                AND dormitory_name LIKE CONCAT('%', #{query.dormitoryName}, '%')
+            </if>
+            <if test="query.dormitoryType != null">
+                AND dormitory_type = #{query.dormitoryType}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する寮の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM dormitory
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する寮一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="DormitoryResultMap">
+        SELECT id, dormitory_name, address, layout, dormitory_type, remark,
+               created_at, updated_at, is_deleted
+        FROM dormitory
+        <include refid="ConditionSql"/>
+        ORDER BY id ASC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 寮IDから1件取得する -->
+    <select id="selectById" resultMap="DormitoryResultMap">
+        SELECT id, dormitory_name, address, layout, dormitory_type, remark,
+               created_at, updated_at, is_deleted
+        FROM dormitory
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 寮を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.Dormitory" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO dormitory (dormitory_name, address, layout, dormitory_type, remark)
+        VALUES (#{dormitoryName}, #{address}, #{layout}, #{dormitoryType}, #{remark})
+    </insert>
+
+    <!-- 寮を1件更新する -->
+    <update id="update" parameterType="com.dormops.project.entity.Dormitory">
+        UPDATE dormitory
+        SET dormitory_name = #{dormitoryName},
+            address         = #{address},
+            layout          = #{layout},
+            dormitory_type  = #{dormitoryType},
+            remark          = #{remark}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 寮を1件論理削除する -->
+    <update id="deleteById">
+        UPDATE dormitory
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 当該寮に紐づく部屋を参照する有効な入居履歴の件数を取得する -->
+    <select id="countOccupancyHistoryByDormitoryId" resultType="long">
+        SELECT COUNT(*)
+        FROM occupancy_history
+        WHERE dormitory_id = #{dormitoryId}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 寮IDから現在日時点で有効な入居人数を取得する（2026-06-24、06_課題一覧.md No.0042で追加） -->
+    <select id="countActiveOccupantsByDormitoryId" resultType="long">
+        SELECT COUNT(*)
+        FROM occupancy_history
+        WHERE dormitory_id = #{dormitoryId}
+          AND is_deleted = 0
+          AND move_in_date &lt;= CURDATE()
+          AND (move_out_date IS NULL OR move_out_date &gt;= CURDATE())
+    </select>
+
+</mapper>

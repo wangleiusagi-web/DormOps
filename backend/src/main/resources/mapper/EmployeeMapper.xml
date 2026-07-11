@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.EmployeeMapper">
+
+    <resultMap id="EmployeeResultMap" type="com.dormops.project.entity.Employee">
+        <id column="id" property="id"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="employee_no" property="employeeNo"/>
+        <result column="gender" property="gender"/>
+        <result column="employee_type" property="employeeType"/>
+        <result column="department" property="department"/>
+        <result column="arrival_date" property="arrivalDate"/>
+        <result column="first_dormitory_date" property="firstDormitoryDate"/>
+        <result column="phone" property="phone"/>
+        <result column="email" property="email"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            is_deleted = 0
+            <if test="query.employeeName != null and query.employeeName != ''">
+                AND employee_name LIKE CONCAT('%', #{query.employeeName}, '%')
+            </if>
+            <if test="query.employeeType != null">
+                AND employee_type = #{query.employeeType}
+            </if>
+            <if test="query.gender != null">
+                AND gender = #{query.gender}
+            </if>
+            <if test="query.occupancyStatus != null and query.occupancyStatus == 0">
+                AND EXISTS (
+                    SELECT 1 FROM occupancy_history oh
+                    WHERE oh.employee_id = employee.id AND oh.is_deleted = 0
+                      AND oh.move_in_date &lt;= CURDATE()
+                      AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= CURDATE())
+                )
+            </if>
+            <if test="query.occupancyStatus != null and query.occupancyStatus == 1">
+                AND NOT EXISTS (
+                    SELECT 1 FROM occupancy_history oh
+                    WHERE oh.employee_id = employee.id AND oh.is_deleted = 0
+                      AND oh.move_in_date &lt;= CURDATE()
+                      AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= CURDATE())
+                )
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する入居者の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM employee
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する入居者一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="EmployeeResultMap">
+        SELECT id, employee_name, employee_no, gender, employee_type, department, arrival_date, first_dormitory_date,
+               phone, email, created_at, updated_at, is_deleted
+        FROM employee
+        <include refid="ConditionSql"/>
+        ORDER BY id DESC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 社員IDから1件取得する -->
+    <select id="selectById" resultMap="EmployeeResultMap">
+        SELECT id, employee_name, employee_no, gender, employee_type, department, arrival_date, first_dormitory_date,
+               phone, email, created_at, updated_at, is_deleted
+        FROM employee
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 入居者を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.Employee" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO employee (employee_name, employee_no, gender, employee_type, department, arrival_date,
+                               first_dormitory_date, phone, email)
+        VALUES (#{employeeName}, #{employeeNo}, #{gender}, #{employeeType}, #{department}, #{arrivalDate},
+                #{firstDormitoryDate}, #{phone}, #{email})
+    </insert>
+
+    <!-- 入居者を1件更新する -->
+    <update id="update" parameterType="com.dormops.project.entity.Employee">
+        UPDATE employee
+        SET employee_name = #{employeeName},
+            employee_no   = #{employeeNo},
+            gender        = #{gender},
+            employee_type = #{employeeType},
+            department    = #{department},
+            arrival_date  = #{arrivalDate},
+            phone         = #{phone},
+            email         = #{email}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 入居者を1件論理削除する -->
+    <update id="deleteById">
+        UPDATE employee
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 初めて寮を使用した入寮日を設定する（未設定の場合のみ呼び出される想定） -->
+    <update id="updateFirstDormitoryDate">
+        UPDATE employee
+        SET first_dormitory_date = #{firstDormitoryDate}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 社員IDから現在有効な入居履歴（退寮日未設定）の寮名称・部屋名称を取得する -->
+    <select id="selectCurrentOccupancyByEmployeeId" resultType="com.dormops.project.entity.vo.EmployeeCurrentOccupancyVO">
+        SELECT oh.id            AS id,
+               d.dormitory_name AS dormitoryName,
+               r.room_name      AS roomName
+        FROM occupancy_history oh
+                 INNER JOIN dormitory d ON oh.dormitory_id = d.id
+                 INNER JOIN room r ON oh.room_id = r.id
+        WHERE oh.employee_id = #{employeeId}
+          AND oh.is_deleted = 0
+          AND oh.move_out_date IS NULL
+        LIMIT 1
+    </select>
+
+    <!-- 社員IDから直近の入退寮日（入寮日が最も新しい1件）を取得する -->
+    <select id="selectLastOccupancyByEmployeeId" resultType="com.dormops.project.entity.vo.EmployeeLastOccupancyVO">
+        SELECT move_in_date  AS moveInDate,
+               move_out_date AS moveOutDate
+        FROM occupancy_history
+        WHERE employee_id = #{employeeId}
+          AND is_deleted = 0
+        ORDER BY move_in_date DESC, id DESC
+        LIMIT 1
+    </select>
+
+</mapper>

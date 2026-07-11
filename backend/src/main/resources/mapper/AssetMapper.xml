@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.AssetMapper">
+
+    <resultMap id="AssetResultMap" type="com.dormops.project.entity.Asset">
+        <id column="id" property="id"/>
+        <result column="asset_name" property="assetName"/>
+        <result column="asset_type" property="assetType"/>
+        <result column="status" property="status"/>
+        <result column="storage_location_id" property="storageLocationId"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <resultMap id="AssetVOResultMap" type="com.dormops.project.entity.vo.AssetVO">
+        <id column="id" property="id"/>
+        <result column="asset_name" property="assetName"/>
+        <result column="asset_type" property="assetType"/>
+        <result column="status" property="status"/>
+        <result column="storage_location_id" property="storageLocationId"/>
+        <result column="storage_location_name" property="storageLocationName"/>
+        <result column="storage_start_date" property="storageStartDate"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            a.is_deleted = 0
+            <if test="query.status != null">
+                AND a.status = #{query.status}
+            </if>
+            <if test="query.storageLocationId != null">
+                AND a.storage_location_id = #{query.storageLocationId}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する備品の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM asset a
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する備品一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="AssetVOResultMap">
+        SELECT a.id, a.asset_name, a.asset_type, a.status, a.storage_location_id, sl.location_name AS storage_location_name,
+               (SELECT adh.disposed_at
+                FROM asset_disposition_history adh
+                WHERE adh.asset_id = a.id
+                  AND adh.disposition_type = 1
+                  AND adh.is_deleted = 0
+                ORDER BY adh.disposed_at DESC
+                LIMIT 1) AS storage_start_date
+        FROM asset a
+                 LEFT JOIN storage_location sl ON a.storage_location_id = sl.id
+        <include refid="ConditionSql"/>
+        ORDER BY a.id ASC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 備品IDから1件取得する -->
+    <select id="selectById" resultMap="AssetResultMap">
+        SELECT id, asset_name, asset_type, status, storage_location_id, created_at, updated_at, is_deleted
+        FROM asset
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 備品を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.Asset" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO asset (asset_name, asset_type, status, storage_location_id)
+        VALUES (#{assetName}, #{assetType}, #{status}, #{storageLocationId})
+    </insert>
+
+    <!-- 備品名称・備品種別を更新する -->
+    <update id="update" parameterType="com.dormops.project.entity.Asset">
+        UPDATE asset
+        SET asset_name = #{assetName},
+            asset_type = #{assetType}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 備品の保管場所のみを更新する（status=1（保管中）の備品のみ対象） -->
+    <update id="updateStorageLocation">
+        UPDATE asset
+        SET storage_location_id = #{storageLocationId}
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND status = 1
+    </update>
+
+    <!-- 備品の現在の状態・保管場所を同時に更新する（退去時備品処理） -->
+    <update id="updateStatusAndStorageLocation">
+        UPDATE asset
+        SET status = #{status},
+            storage_location_id = #{storageLocationId}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+</mapper>

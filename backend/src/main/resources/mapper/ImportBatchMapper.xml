@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.ImportBatchMapper">
+
+    <resultMap id="ImportBatchResultMap" type="com.dormops.project.entity.ImportBatch">
+        <id column="id" property="id"/>
+        <result column="file_name" property="fileName"/>
+        <result column="operator" property="operator"/>
+        <result column="executed_at" property="executedAt"/>
+        <result column="status" property="status"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <!-- 取込バッチを1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.ImportBatch" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO import_batch (file_name, operator, executed_at, status)
+        VALUES (#{fileName}, #{operator}, #{executedAt}, #{status})
+    </insert>
+
+    <!-- バッチIDから1件取得する -->
+    <select id="selectById" resultMap="ImportBatchResultMap">
+        SELECT id, file_name, operator, executed_at, status, created_at, updated_at, is_deleted
+        FROM import_batch
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- バッチのステータスを更新する -->
+    <update id="updateStatus">
+        UPDATE import_batch
+        SET status = #{status}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+</mapper>

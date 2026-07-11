@@ -1,0 +1,48 @@
+# DormOpsバックエンド アプリケーション設定
+server:
+  port: 8081
+
+spring:
+  application:
+    name: dormops-backend
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/dormops?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Tokyo&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DORMOPS_DB_USERNAME:root}
+    password: ${DORMOPS_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    database: 0
+    timeout: 3000ms
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.dormops.project.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
+
+# DormOps独自設定（JWT・初期管理者アカウント）
+dormops:
+  jwt:
+    # JWT署名鍵（環境変数DORMOPS_JWT_SECRETで指定する。ローカル開発時は各自の環境変数に設定すること）
+    secret: ${DORMOPS_JWT_SECRET}
+    # トークン有効期限（ミリ秒）：2時間
+    expire-millis: 7200000
+  admin:
+    # 初期管理者アカウント（admin_userが0件の場合のみ起動時に自動投入する）
+    init-login-id: admin001
+    init-display-name: 管理者
+  upload:
+    # Excel取込のアップロード済みファイル保存先（相対パスはJVM起動時の作業ディレクトリ基準）
+    excel-import-dir: upload-files/excel-import
+
+logging:
+  level:
+    com.dormops.project: INFO
+    org.springframework.web: INFO

@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.RoomMapper">
+
+    <resultMap id="RoomResultMap" type="com.dormops.project.entity.Room">
+        <id column="id" property="id"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="room_no" property="roomNo"/>
+        <result column="room_name" property="roomName"/>
+        <result column="area" property="area"/>
+        <result column="capacity" property="capacity"/>
+        <result column="daily_base_rent" property="dailyBaseRent"/>
+        <result column="has_aircon" property="hasAircon"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <resultMap id="RoomVacancyResultMap" type="com.dormops.project.entity.vo.RoomVacancyVO">
+        <result column="room_id" property="roomId"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="room_name" property="roomName"/>
+        <result column="area" property="area"/>
+        <result column="capacity" property="capacity"/>
+        <result column="dormitory_type" property="dormitoryType"/>
+        <result column="has_aircon" property="hasAircon"/>
+        <result column="active_occupant_count" property="activeOccupantCount"/>
+        <result column="status" property="status"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            r.is_deleted = 0
+            <if test="query.dormitoryId != null">
+                AND r.dormitory_id = #{query.dormitoryId}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する部屋の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM room r
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する部屋一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="RoomResultMap">
+        SELECT r.id, r.dormitory_id, r.room_no, r.room_name, r.area, r.capacity, r.daily_base_rent, r.has_aircon,
+               r.created_at, r.updated_at, r.is_deleted
+        FROM room r
+        <include refid="ConditionSql"/>
+        ORDER BY r.id ASC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 部屋IDから1件取得する -->
+    <select id="selectById" resultMap="RoomResultMap">
+        SELECT id, dormitory_id, room_no, room_name, area, capacity, daily_base_rent, has_aircon,
+               created_at, updated_at, is_deleted
+        FROM room
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 寮内の次の部屋番号を算出する（新規登録時のroom_no自動採番に使用）。
+         論理削除済みの部屋も含めてMAXを取ることで、削除済みのroom_noを再利用せず一意性を保つ -->
+    <select id="selectNextRoomNo" resultType="int">
+        SELECT COALESCE(MAX(room_no), 0) + 1
+        FROM room
+        WHERE dormitory_id = #{dormitoryId}
+    </select>
+
+    <!-- 部屋IDから寮名称を取得する -->
+    <select id="selectDormitoryNameByRoomId" resultType="string">
+        SELECT d.dormitory_name
+        FROM room r
+                 INNER JOIN dormitory d ON r.dormitory_id = d.id
+        WHERE r.id = #{id}
+          AND r.is_deleted = 0
+          AND d.is_deleted = 0
+    </select>
+
+    <!-- 部屋を1件登録する（room_noは事前にService層で採番してentityにセットしておく） -->
+    <insert id="insert" parameterType="com.dormops.project.entity.Room" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO room (dormitory_id, room_no, room_name, area, capacity, daily_base_rent, has_aircon)
+        VALUES (#{dormitoryId}, #{roomNo}, #{roomName}, #{area}, #{capacity}, #{dailyBaseRent}, #{hasAircon})
+    </insert>
+
+    <!-- 部屋を1件更新する -->
+    <update id="update" parameterType="com.dormops.project.entity.Room">
+        UPDATE room
+        SET dormitory_id    = #{dormitoryId},
+            room_name       = #{roomName},
+            area            = #{area},
+            capacity        = #{capacity},
+            daily_base_rent = #{dailyBaseRent},
+            has_aircon      = #{hasAircon}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 部屋を1件論理削除する -->
+    <update id="deleteById">
+        UPDATE room
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 部屋一覧（空き室一覧画面用）を取得する：各部屋の有効入居人数から実際の状況を算出し、
+         空き室（入居人数＜定員）／満員（入居人数≧定員）のチェックボックス条件で絞り込む
+         （2026-06-23、06_課題一覧.md No.18ではVACANT固定だったが、2026-06-24、No.0040で
+         チェックボックス機能拡張に伴い実際の状況を算出する方式に変更） -->
+    <select id="selectVacantRooms" resultMap="RoomVacancyResultMap">
+        SELECT t.room_id,
+               t.dormitory_id,
+               t.dormitory_name,
+               t.room_name,
+               t.area,
+               t.capacity,
+               t.dormitory_type,
+               t.has_aircon,
+               t.active_count AS active_occupant_count,
+               CASE
+                   WHEN t.active_count &lt;= 0 THEN 'VACANT'
+                   WHEN t.active_count > t.capacity THEN 'OVERCAPACITY'
+                   WHEN t.active_count = t.capacity THEN 'FULL'
+                   ELSE 'OCCUPIED'
+               END AS status
+        FROM (
+            SELECT r.id AS room_id,
+                   d.id AS dormitory_id,
+                   d.dormitory_name,
+                   r.room_name,
+                   r.area,
+                   r.capacity,
+                   d.dormitory_type,
+                   r.has_aircon,
+                   (SELECT COUNT(*)
+                    FROM occupancy_history oh
+                    WHERE oh.room_id = r.id
+                      AND oh.is_deleted = 0
+                      AND oh.move_in_date &lt;= CURDATE()
+                      AND (oh.move_out_date IS NULL OR oh.move_out_date >= CURDATE())) AS active_count
+            FROM room r
+                     INNER JOIN dormitory d ON r.dormitory_id = d.id
+            WHERE r.is_deleted = 0
+              AND d.is_deleted = 0
+              <if test="query.dormitoryId != null">
+                  AND r.dormitory_id = #{query.dormitoryId}
+              </if>
+              AND
+              <trim prefix="(" suffix=")" prefixOverrides="OR">
+                  <if test="query.includeMale != null and query.includeMale">
+                      OR d.dormitory_type = 1
+                  </if>
+                  <if test="query.includeFemale != null and query.includeFemale">
+                      OR d.dormitory_type = 2
+                  </if>
+                  <if test="(query.includeMale == null or !query.includeMale)
+                             and (query.includeFemale == null or !query.includeFemale)">
+                      OR 1 = 0
+                  </if>
+              </trim>
+              AND
+              <trim prefix="(" suffix=")" prefixOverrides="OR">
+                  <if test="query.includeAirconYes != null and query.includeAirconYes">
+                      OR r.has_aircon = 1
+                  </if>
+                  <if test="query.includeAirconNo != null and query.includeAirconNo">
+                      OR r.has_aircon = 0
+                  </if>
+                  <if test="(query.includeAirconYes == null or !query.includeAirconYes)
+                             and (query.includeAirconNo == null or !query.includeAirconNo)">
+                      OR 1 = 0
+                  </if>
+              </trim>
+        ) t
+        <where>
+            <trim prefixOverrides="OR">
+                <if test="query.includeVacant != null and query.includeVacant">
+                    OR t.active_count &lt;= 0
+                </if>
+                <if test="query.includeOccupied != null and query.includeOccupied">
+                    OR (t.active_count > 0 AND t.active_count &lt; t.capacity)
+                </if>
+                <if test="query.includeFull != null and query.includeFull">
+                    OR t.active_count = t.capacity
+                </if>
+                <if test="query.includeOvercapacity != null and query.includeOvercapacity">
+                    OR t.active_count > t.capacity
+                </if>
+                <if test="(query.includeVacant == null or !query.includeVacant)
+                           and (query.includeOccupied == null or !query.includeOccupied)
+                           and (query.includeFull == null or !query.includeFull)
+                           and (query.includeOvercapacity == null or !query.includeOvercapacity)">
+                    OR 1 = 0
+                </if>
+            </trim>
+        </where>
+        ORDER BY t.dormitory_id, t.room_id
+    </select>
+
+    <!-- 部屋IDから現在日時点で有効な入居履歴の件数を取得する（2026-06-23、No.27でisVacantから変更） -->
+    <select id="countActiveOccupantsByRoomId" resultType="long">
+        SELECT COUNT(*)
+        FROM occupancy_history oh
+        WHERE oh.room_id = #{id}
+          AND oh.is_deleted = 0
+          AND oh.move_in_date &lt;= CURDATE()
+          AND (oh.move_out_date IS NULL OR oh.move_out_date >= CURDATE())
+    </select>
+
+    <!-- 寮IDから当該寮に紐づく部屋数を取得する（2026-06-24、06_課題一覧.md No.0042で追加） -->
+    <select id="selectRoomCountByDormitoryId" resultType="long">
+        SELECT COUNT(*)
+        FROM room
+        WHERE dormitory_id = #{dormitoryId}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 寮IDから当該寮に紐づく部屋の定員合計を取得する（2026-06-24、06_課題一覧.md No.0042で追加） -->
+    <select id="selectTotalCapacityByDormitoryId" resultType="long">
+        SELECT COALESCE(SUM(capacity), 0)
+        FROM room
+        WHERE dormitory_id = #{dormitoryId}
+          AND is_deleted = 0
+    </select>
+
+</mapper>

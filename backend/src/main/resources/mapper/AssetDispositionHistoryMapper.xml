@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.AssetDispositionHistoryMapper">
+
+    <resultMap id="AssetDispositionHistoryVOResultMap" type="com.dormops.project.entity.vo.AssetDispositionHistoryVO">
+        <id column="id" property="id"/>
+        <result column="asset_id" property="assetId"/>
+        <result column="asset_name" property="assetName"/>
+        <result column="occupancy_history_id" property="occupancyHistoryId"/>
+        <result column="disposition_type" property="dispositionType"/>
+        <result column="storage_location_id" property="storageLocationId"/>
+        <result column="storage_location_name" property="storageLocationName"/>
+        <result column="disposed_at" property="disposedAt"/>
+        <result column="remark" property="remark"/>
+    </resultMap>
+
+    <!-- 検索条件に合致する備品処理履歴一覧を取得する（備品名称・保管場所名称を結合） -->
+    <select id="selectByCondition" resultMap="AssetDispositionHistoryVOResultMap">
+        SELECT adh.id, adh.asset_id, a.asset_name, adh.occupancy_history_id, adh.disposition_type,
+               adh.storage_location_id, sl.location_name AS storage_location_name, adh.disposed_at, adh.remark
+        FROM asset_disposition_history adh
+                 INNER JOIN asset a ON adh.asset_id = a.id
+                 LEFT JOIN storage_location sl ON adh.storage_location_id = sl.id
+        <where>
+            adh.is_deleted = 0
+            <if test="query.occupancyHistoryId != null">
+                AND adh.occupancy_history_id = #{query.occupancyHistoryId}
+            </if>
+        </where>
+        ORDER BY adh.id ASC
+    </select>
+
+    <!-- 備品処理履歴を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.AssetDispositionHistory" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO asset_disposition_history (asset_id, occupancy_history_id, disposition_type, storage_location_id, disposed_at, remark)
+        VALUES (#{assetId}, #{occupancyHistoryId}, #{dispositionType}, #{storageLocationId}, #{disposedAt}, #{remark})
+    </insert>
+
+</mapper>

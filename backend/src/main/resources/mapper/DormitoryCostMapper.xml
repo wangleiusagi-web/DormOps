@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.DormitoryCostMapper">
+
+    <resultMap id="DormitoryCostResultMap" type="com.dormops.project.entity.DormitoryCost">
+        <id column="id" property="id"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="target_year_month" property="targetYearMonth"/>
+        <result column="rent" property="rent"/>
+        <result column="management_fee" property="managementFee"/>
+        <result column="electricity_fee" property="electricityFee"/>
+        <result column="water_fee" property="waterFee"/>
+        <result column="other_fee" property="otherFee"/>
+        <result column="remark" property="remark"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <resultMap id="DormitoryCostVOResultMap" type="com.dormops.project.entity.vo.DormitoryCostVO">
+        <id column="id" property="id"/>
+        <result column="dormitory_id" property="dormitoryId"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="target_year_month" property="targetYearMonth"/>
+        <result column="rent" property="rent"/>
+        <result column="management_fee" property="managementFee"/>
+        <result column="electricity_fee" property="electricityFee"/>
+        <result column="water_fee" property="waterFee"/>
+        <result column="other_fee" property="otherFee"/>
+        <result column="remark" property="remark"/>
+        <result column="total_amount" property="totalAmount"/>
+    </resultMap>
+
+    <sql id="TotalAmountSql">
+        (dc.rent + COALESCE(dc.management_fee, 0) + COALESCE(dc.electricity_fee, 0)
+            + COALESCE(dc.water_fee, 0) + COALESCE(dc.other_fee, 0)) AS total_amount
+    </sql>
+
+    <sql id="ConditionSql">
+        <where>
+            dc.is_deleted = 0
+            <if test="query.dormitoryId != null">
+                AND dc.dormitory_id = #{query.dormitoryId}
+            </if>
+            <if test="query.fromYearMonth != null and query.fromYearMonth != ''">
+                AND dc.target_year_month &gt;= #{query.fromYearMonth}
+            </if>
+            <if test="query.toYearMonth != null and query.toYearMonth != ''">
+                AND dc.target_year_month &lt;= #{query.toYearMonth}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する寮コストの総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM dormitory_cost dc
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する寮コスト一覧をページングして取得する（寮名称を結合、合計金額を算出） -->
+    <select id="selectByCondition" resultMap="DormitoryCostVOResultMap">
+        SELECT dc.id, dc.dormitory_id, d.dormitory_name, dc.target_year_month,
+               dc.rent, dc.management_fee, dc.electricity_fee, dc.water_fee, dc.other_fee, dc.remark,
+               <include refid="TotalAmountSql"/>
+        FROM dormitory_cost dc
+                 INNER JOIN dormitory d ON dc.dormitory_id = d.id
+        <include refid="ConditionSql"/>
+        ORDER BY dc.dormitory_id ASC, dc.target_year_month DESC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 寮コストIDから1件取得する -->
+    <select id="selectById" resultMap="DormitoryCostResultMap">
+        SELECT id, dormitory_id, target_year_month, rent, management_fee, electricity_fee, water_fee,
+               other_fee, remark, created_at, updated_at, is_deleted
+        FROM dormitory_cost
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 寮コストIDから1件取得する（寮名称を結合、詳細取得API用） -->
+    <select id="selectVOById" resultMap="DormitoryCostVOResultMap">
+        SELECT dc.id, dc.dormitory_id, d.dormitory_name, dc.target_year_month,
+               dc.rent, dc.management_fee, dc.electricity_fee, dc.water_fee, dc.other_fee, dc.remark,
+               <include refid="TotalAmountSql"/>
+        FROM dormitory_cost dc
+                 INNER JOIN dormitory d ON dc.dormitory_id = d.id
+        WHERE dc.id = #{id}
+          AND dc.is_deleted = 0
+    </select>
+
+    <!-- 同一寮・同一対象年月の有効な寮コストの件数を取得する（一意制約の事前チェック用） -->
+    <select id="countByDormitoryAndMonth" resultType="long">
+        SELECT COUNT(*)
+        FROM dormitory_cost
+        WHERE dormitory_id = #{dormitoryId}
+          AND target_year_month = #{targetYearMonth}
+          AND is_deleted = 0
+          <if test="excludeId != null">
+              AND id != #{excludeId}
+          </if>
+    </select>
+
+    <!-- 寮コストを1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.DormitoryCost" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO dormitory_cost (dormitory_id, target_year_month, rent, management_fee, electricity_fee,
+                                     water_fee, other_fee, remark)
+        VALUES (#{dormitoryId}, #{targetYearMonth}, #{rent}, #{managementFee}, #{electricityFee},
+                #{waterFee}, #{otherFee}, #{remark})
+    </insert>
+
+    <!-- 寮コストを1件更新する（dormitory_id・target_year_monthは更新対象外、一意制約のため変更不可） -->
+    <update id="update" parameterType="com.dormops.project.entity.DormitoryCost">
+        UPDATE dormitory_cost
+        SET rent            = #{rent},
+            management_fee  = #{managementFee},
+            electricity_fee = #{electricityFee},
+            water_fee       = #{waterFee},
+            other_fee       = #{otherFee},
+            remark          = #{remark}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 寮コストを1件論理削除する -->
+    <update id="deleteById">
+        UPDATE dormitory_cost
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 当月（対象年月）の全寮の合計金額をライブ集計する（S02ダッシュボードKPI用） -->
+    <select id="selectMonthlyTotalAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(
+            rent + COALESCE(management_fee, 0) + COALESCE(electricity_fee, 0)
+                + COALESCE(water_fee, 0) + COALESCE(other_fee, 0)
+        ), 0)
+        FROM dormitory_cost
+        WHERE target_year_month = #{targetYearMonth}
+          AND is_deleted = 0
+    </select>
+
+</mapper>

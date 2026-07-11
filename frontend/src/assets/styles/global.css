@@ -1,0 +1,88 @@
+/**
+ * グローバルスタイル。
+ * PCデスクトップ向け管理画面専用のため、レスポンシブ・モバイル対応のスタイルは記述しない。
+ *
+ * 配色・装飾方針（日本企業の業務システムに合わせたフラットデザイン、2026-06-22 緑系基調色に変更）：
+ * - 基調色は白／薄いグレー＋フォレストグリーン系（社屋・自然をイメージする緑）の3色程度に抑える。
+ * - Element Plusのprimary系CSS変数を上書きし、ボタン・リンク・アクティブ状態等を緑系に統一する。
+ * - 影（box-shadow）・グラデーションの使用は最小限にし、枠線（border）で境界を表現する。
+ * - 枠線は1px程度、角丸は2〜4px程度に統一し、整然とした印象を持たせる。
+ */
+
+:root {
+  /* 基調色（フォレストグリーン）。ヘッダー・アクティブメニュー・グラフの主要色等で共通利用する */
+  --dormops-primary: #2f6b52;
+  --dormops-primary-light: #3d8c6c;
+  --dormops-primary-dark: #234f3d;
+  --dormops-sidebar-bg: #f5f1e8;
+  --dormops-sidebar-active-bg: #dce8df;
+
+  /* Element Plusのprimary系カラーパレットを緑系で上書きする */
+  --el-color-primary: var(--dormops-primary);
+  --el-color-primary-light-3: #5c9a7e;
+  --el-color-primary-light-5: #8bb9a3;
+  --el-color-primary-light-7: #b9d8c7;
+  --el-color-primary-light-8: #cee5da;
+  --el-color-primary-light-9: #e3f1ea;
+  --el-color-primary-dark-2: var(--dormops-primary-dark);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans',
+    'Yu Gothic', Meiryo, sans-serif;
+  background-color: #f0f2f5;
+}
+
+/* 一覧ページ共通：検索エリア */
+.search-area {
+  background-color: #fff;
+  padding: 18px 18px 0;
+  margin-bottom: 16px;
+  border: 1px solid #e4e7ed;
+  border-radius: 3px;
+}
+
+/* 一覧ページ共通：テーブルエリア（操作ボタン行＋テーブル＋ページネーション） */
+.table-area {
+  background-color: #fff;
+  padding: 18px;
+  border: 1px solid #e4e7ed;
+  border-radius: 3px;
+}
+
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.pagination-area {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* フォームページ（登録・編集）共通 */
+.form-page-card {
+  background-color: #fff;
+  padding: 24px;
+  border: 1px solid #e4e7ed;
+  border-radius: 3px;
+  max-width: 720px;
+}
+
+.form-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.AdminUserMapper">
+
+    <resultMap id="AdminUserResultMap" type="com.dormops.project.entity.AdminUser">
+        <id column="id" property="id"/>
+        <result column="login_id" property="loginId"/>
+        <result column="password_hash" property="passwordHash"/>
+        <result column="display_name" property="displayName"/>
+        <result column="status" property="status"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <!-- ログインIDから有効な管理者ユーザーを取得する（論理削除済みは除外） -->
+    <select id="selectByLoginId" resultMap="AdminUserResultMap">
+        SELECT id, login_id, password_hash, display_name, status, created_at, updated_at, is_deleted
+        FROM admin_user
+        WHERE login_id = #{loginId}
+          AND is_deleted = 0
+        LIMIT 1
+    </select>
+
+    <!-- 管理者ユーザーIDから有効な管理者ユーザーを取得する -->
+    <select id="selectById" resultMap="AdminUserResultMap">
+        SELECT id, login_id, password_hash, display_name, status, created_at, updated_at, is_deleted
+        FROM admin_user
+        WHERE id = #{id}
+          AND is_deleted = 0
+        LIMIT 1
+    </select>
+
+    <!-- 有効な管理者ユーザーの件数を取得する（起動時の初期データ投入判定用） -->
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*)
+        FROM admin_user
+        WHERE is_deleted = 0
+    </select>
+
+    <!-- 管理者ユーザーを1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.AdminUser" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO admin_user (login_id, password_hash, display_name, status)
+        VALUES (#{loginId}, #{passwordHash}, #{displayName}, #{status})
+    </insert>
+
+</mapper>

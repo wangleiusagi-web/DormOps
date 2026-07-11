@@ -1,0 +1,17 @@
+# バックエンド：ビルド成果物・ローカルログ・アップロード済みファイル
+backend/target/
+backend/*.log
+backend/upload-files/
+
+# フロントエンド（frontend/.gitignoreにも同等の定義あり。念のためrootにも記載）
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml

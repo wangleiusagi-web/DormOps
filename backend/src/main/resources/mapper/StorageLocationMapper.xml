@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.StorageLocationMapper">
+
+    <resultMap id="StorageLocationResultMap" type="com.dormops.project.entity.StorageLocation">
+        <id column="id" property="id"/>
+        <result column="location_name" property="locationName"/>
+        <result column="remark" property="remark"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            is_deleted = 0
+            <if test="query.locationName != null and query.locationName != ''">
+                AND location_name LIKE CONCAT('%', #{query.locationName}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する保管場所の総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM storage_location
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する保管場所一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="StorageLocationResultMap">
+        SELECT id, location_name, remark, created_at, updated_at, is_deleted
+        FROM storage_location
+        <include refid="ConditionSql"/>
+        ORDER BY id ASC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 保管場所IDから1件取得する -->
+    <select id="selectById" resultMap="StorageLocationResultMap">
+        SELECT id, location_name, remark, created_at, updated_at, is_deleted
+        FROM storage_location
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 保管場所を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.StorageLocation" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO storage_location (location_name, remark)
+        VALUES (#{locationName}, #{remark})
+    </insert>
+
+    <!-- 保管場所を1件更新する -->
+    <update id="update" parameterType="com.dormops.project.entity.StorageLocation">
+        UPDATE storage_location
+        SET location_name = #{locationName},
+            remark         = #{remark}
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+</mapper>

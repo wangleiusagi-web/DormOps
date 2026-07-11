@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.RentFeeMapper">
+
+    <resultMap id="RentFeeResultMap" type="com.dormops.project.entity.RentFee">
+        <id column="id" property="id"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="occupancy_history_id" property="occupancyHistoryId"/>
+        <result column="target_year_month" property="targetYearMonth"/>
+        <result column="amount" property="amount"/>
+        <result column="calculation_basis" property="calculationBasis"/>
+        <result column="status" property="status"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <resultMap id="RentFeeVOResultMap" type="com.dormops.project.entity.vo.RentFeeVO">
+        <id column="id" property="id"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="room_name" property="roomName"/>
+        <result column="target_year_month" property="targetYearMonth"/>
+        <result column="amount" property="amount"/>
+        <result column="calculation_basis" property="calculationBasis"/>
+        <result column="status" property="status"/>
+    </resultMap>
+
+    <resultMap id="OccupancySegmentVOResultMap" type="com.dormops.project.entity.vo.OccupancySegmentVO">
+        <result column="occupancy_history_id" property="occupancyHistoryId"/>
+        <result column="employee_id" property="employeeId"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="dormitory_name" property="dormitoryName"/>
+        <result column="room_name" property="roomName"/>
+        <result column="daily_base_rent" property="dailyBaseRent"/>
+        <result column="move_in_date" property="moveInDate"/>
+        <result column="occupied_days" property="occupiedDays"/>
+    </resultMap>
+
+    <!-- 対象年月の月初・月末を算出する式（targetYearMonthパラメータを参照） -->
+    <sql id="MonthStartExpr">STR_TO_DATE(CONCAT(#{targetYearMonth}, '-01'), '%Y-%m-%d')</sql>
+    <sql id="MonthEndExpr">LAST_DAY(STR_TO_DATE(CONCAT(#{targetYearMonth}, '-01'), '%Y-%m-%d'))</sql>
+
+    <!-- 検索条件に合致する寮費一覧を取得する（社員名・寮名称・部屋名称を結合） -->
+    <select id="selectByCondition" resultMap="RentFeeVOResultMap">
+        SELECT rf.id, rf.employee_id, e.employee_name, d.dormitory_name, r.room_name,
+               rf.target_year_month, rf.amount, rf.calculation_basis, rf.status
+        FROM rent_fee rf
+                 INNER JOIN employee e ON rf.employee_id = e.id
+                 INNER JOIN occupancy_history oh ON rf.occupancy_history_id = oh.id
+                 INNER JOIN dormitory d ON oh.dormitory_id = d.id
+                 INNER JOIN room r ON oh.room_id = r.id
+        <where>
+            rf.is_deleted = 0
+            <if test="query.fromYearMonth != null and query.fromYearMonth != ''">
+                AND rf.target_year_month &gt;= #{query.fromYearMonth}
+            </if>
+            <if test="query.toYearMonth != null and query.toYearMonth != ''">
+                AND rf.target_year_month &lt;= #{query.toYearMonth}
+            </if>
+        </where>
+        ORDER BY rf.id ASC
+    </select>
+
+    <!-- 寮費IDから1件取得する -->
+    <select id="selectById" resultMap="RentFeeResultMap">
+        SELECT id, employee_id, occupancy_history_id, target_year_month, amount, calculation_basis, status,
+               created_at, updated_at, is_deleted
+        FROM rent_fee
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 社員ID・対象年月から有効な寮費を1件取得する -->
+    <select id="selectByEmployeeAndMonth" resultMap="RentFeeResultMap">
+        SELECT id, employee_id, occupancy_history_id, target_year_month, amount, calculation_basis, status,
+               created_at, updated_at, is_deleted
+        FROM rent_fee
+        WHERE employee_id = #{employeeId}
+          AND target_year_month = #{targetYearMonth}
+          AND is_deleted = 0
+    </select>
+
+    <!-- 対象年月と重複する入居履歴の区間一覧を取得する（02-1.2の算定アルゴリズムの基礎データ） -->
+    <select id="selectOverlappingSegmentsForMonth" resultMap="OccupancySegmentVOResultMap">
+        SELECT oh.id AS occupancy_history_id,
+               oh.employee_id,
+               e.employee_name,
+               d.dormitory_name,
+               r.room_name,
+               r.daily_base_rent,
+               oh.move_in_date,
+               (DATEDIFF(
+                   LEAST(IFNULL(oh.move_out_date, <include refid="MonthEndExpr"/>), <include refid="MonthEndExpr"/>),
+                   GREATEST(oh.move_in_date, <include refid="MonthStartExpr"/>)
+               ) + 1) AS occupied_days
+        FROM occupancy_history oh
+                 INNER JOIN employee e ON oh.employee_id = e.id
+                 INNER JOIN dormitory d ON oh.dormitory_id = d.id
+                 INNER JOIN room r ON oh.room_id = r.id
+        WHERE oh.is_deleted = 0
+          AND oh.move_in_date &lt;= <include refid="MonthEndExpr"/>
+          AND (oh.move_out_date IS NULL OR oh.move_out_date &gt;= <include refid="MonthStartExpr"/>)
+        ORDER BY oh.employee_id ASC, oh.move_in_date ASC
+    </select>
+
+    <!-- 寮費を1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.RentFee" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO rent_fee (employee_id, occupancy_history_id, target_year_month, amount, calculation_basis, status)
+        VALUES (#{employeeId}, #{occupancyHistoryId}, #{targetYearMonth}, #{amount}, #{calculationBasis}, #{status})
+    </insert>
+
+    <!-- 寮費の算出金額・算出根拠・算定根拠入居履歴IDを更新する（再算定時、未確定レコードのみ対象） -->
+    <update id="updateCalculation" parameterType="com.dormops.project.entity.RentFee">
+        UPDATE rent_fee
+        SET occupancy_history_id = #{occupancyHistoryId},
+            amount               = #{amount},
+            calculation_basis    = #{calculationBasis}
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND status = 0
+    </update>
+
+    <!-- 寮費IDのリストに対し確定ステータスに一括更新する -->
+    <update id="confirmByIds">
+        UPDATE rent_fee
+        SET status = 1
+        WHERE is_deleted = 0
+          AND status = 0
+          AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!-- 寮費の確定ステータスを未確定に戻す -->
+    <update id="unlockById">
+        UPDATE rent_fee
+        SET status = 0
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND status = 1
+    </update>
+
+</mapper>

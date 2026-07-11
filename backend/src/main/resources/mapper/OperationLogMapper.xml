@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dormops.project.mapper.OperationLogMapper">
+
+    <resultMap id="OperationLogResultMap" type="com.dormops.project.entity.OperationLog">
+        <id column="id" property="id"/>
+        <result column="operation_type" property="operationType"/>
+        <result column="target_table" property="targetTable"/>
+        <result column="target_id" property="targetId"/>
+        <result column="operator" property="operator"/>
+        <result column="operation_content" property="operationContent"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <sql id="ConditionSql">
+        <where>
+            is_deleted = 0
+            <if test="query.operationType != null">
+                AND operation_type = #{query.operationType}
+            </if>
+            <if test="query.startDate != null and query.startDate != ''">
+                AND created_at &gt;= CONCAT(#{query.startDate}, ' 00:00:00')
+            </if>
+            <if test="query.endDate != null and query.endDate != ''">
+                AND created_at &lt;= CONCAT(#{query.endDate}, ' 23:59:59')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 検索条件に合致する操作ログの総件数を取得する -->
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM operation_log
+        <include refid="ConditionSql"/>
+    </select>
+
+    <!-- 検索条件に合致する操作ログ一覧をページングして取得する -->
+    <select id="selectByCondition" resultMap="OperationLogResultMap">
+        SELECT id, operation_type, target_table, target_id, operator, operation_content, created_at, updated_at, is_deleted
+        FROM operation_log
+        <include refid="ConditionSql"/>
+        ORDER BY id DESC
+        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <!-- 操作ログを1件登録する -->
+    <insert id="insert" parameterType="com.dormops.project.entity.OperationLog" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO operation_log (operation_type, target_table, target_id, operator, operation_content)
+        VALUES (#{operationType}, #{targetTable}, #{targetId}, #{operator}, #{operationContent})
+    </insert>
+
+</mapper>
